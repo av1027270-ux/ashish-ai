@@ -1,0 +1,59 @@
+name: Build Ashish AI APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      owner_public_key:
+        description: Owner public key
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Extract project
+        run: unzip -q "Ashish_AI_Realme_50A_V2_Source (2).zip"
+
+      - name: Configure owner key
+        env:
+          OWNER_PUBLIC: ${{ inputs.owner_public_key }}
+        run: |
+          python3 - <<'PY'
+          import os, pathlib, base64, re
+          key = os.environ["OWNER_PUBLIC"].strip()
+          assert re.fullmatch(r"[A-Za-z0-9+/=]{200,1500}", key)
+          base64.b64decode(key, validate=True)
+          path = pathlib.Path("phone-assistant-v2/app/src/main/java/in/ashish/personalai/OwnerKey.java")
+          path.write_text('package in.ashish.personalai;\nfinal class OwnerKey { static final String PUBLIC_KEY = "' + key + '"; }\n')
+          PY
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Android SDK
+        run: sdkmanager "platforms;android-35"
+
+      - name: Build APK
+        working-directory: phone-assistant-v2
+        run: gradle --no-daemon assembleDebug
+
+      - name: Prepare APK
+        run: cp phone-assistant-v2/app/build/outputs/apk/debug/app-debug.apk AshishAI.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AshishAI
+          path: AshishAI.apk
+
